@@ -323,7 +323,14 @@ def test_auto_role_routing_and_user_passcode(
     )
     assert res_bad_adm.status_code == 401
 
-    # 3. Citizen identifier resolves to user role
+    # 3. Citizen signs up and then logs in as user role
+    res_signup = client.post(
+        "/api/auth/signup",
+        json={"identifier": "asha-devi", "passcode": "demo-123"},
+    )
+    assert res_signup.status_code == 201
+    assert res_signup.json()["role"] == "user"
+
     res_user = client.post(
         "/api/auth/login",
         json={"role": "auto", "identifier": "asha-devi", "passcode": "demo-123"},
@@ -331,12 +338,12 @@ def test_auto_role_routing_and_user_passcode(
     assert res_user.status_code == 200
     assert res_user.json()["role"] == "user"
 
-    # 4. When USER_PASSCODE is configured, user login enforces it
+    # 4. When USER_PASSCODE is configured, unregistered user login enforces it
     monkeypatch.setenv("USER_PASSCODE", "citizen-secret")
     assert (
         client.post(
             "/api/auth/login",
-            json={"role": "auto", "identifier": "asha-devi", "passcode": "wrong"},
+            json={"role": "auto", "identifier": "citizen-env-user", "passcode": "wrong"},
         ).status_code
         == 401
     )
@@ -345,7 +352,7 @@ def test_auto_role_routing_and_user_passcode(
             "/api/auth/login",
             json={
                 "role": "auto",
-                "identifier": "asha-devi",
+                "identifier": "citizen-env-user",
                 "passcode": "citizen-secret",
             },
         ).status_code

@@ -327,3 +327,68 @@ async def test_confirm_notifies_slack_with_confirmed_status(
     assert len(posted_texts) == 1
     assert "*Verification:* CONFIRMED" in posted_texts[0]
     assert "PENDING" not in posted_texts[0]
+
+
+def test_user_signup_persists_account_and_verifies_passcode(
+    isolated_db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """New citizens can sign up, their account is saved in SQLite, and login verifies their passcode."""
+    monkeypatch.setenv("ADMIN_USERNAME", "operator")
+    monkeypatch.setenv("ADMIN_PASSCODE", "ops-pass-999")
+    client = TestClient(app)
+
+    # Reserved admin username cannot be used for citizen signup
+    reserved = client.post(
+        "/api/auth/signup",
+        json={"identifier": "operator", "passcode": "user-pass-1"},
+    )
+    assert reserved.status_code == 403
+
+    # Sign up new citizen account
+    signup = client.post(
+        "/api/auth/signup",
+        json={
+            "identifier": "asha-devi",
+            "display_name": "Asha Devi",
+            "phone_number": "+919876543210",
+            "passcode": "secret123",
+        },
+    )
+    assert signup.status_code == 201
+    sid = signup.json()["session_id"]
+    assert signup.json()["role"] == "user"
+    assert signup.json()["subject_id"] == "asha-devi"
+
+    # Session validates cleanly
+    sess = client.get("/api/auth/session", headers={"X-Session-Id": sid})
+    assert sess.status_code == 200
+    assert sess.json()["subject_id"] == "asha-devi"
+
+    # Duplicate signup rejected
+    dup = client.post(
+        "/api/auth/signup",
+        json={"identifier": "asha-devi", "passcode": "secret123"},
+    )
+    assert dup.status_code == 409
+
+    # Wrong passcode rejected; right passcode accepted
+    bad_login = client.post(
+        "/api/auth/login",
+        json={"role": "auto", "identifier": "asha-devi", "passcode": "wrongpass"},
+    )
+    assert bad_login.status_code == 401
+
+    ok_login = client.post(
+        "/api/auth/login",
+        json={"role": "auto", "identifier": "asha-devi", "passcode": "secret123"},
+    )
+    assert ok_login.status_code == 200
+    assert ok_login.json()["role"] == "user"
+
+    # Operator logs in via env credentials
+    op_login = client.post(
+        "/api/auth/login",
+        json={"role": "auto", "identifier": "operator", "passcode": "ops-pass-999"},
+    )
+    assert op_login.status_code == 200
+    assert op_login.json()["role"] == "admin"

@@ -95,6 +95,18 @@ def init_db() -> None:
             )
             cursor.execute(
                 """
+                CREATE TABLE IF NOT EXISTS auth_accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT UNIQUE NOT NULL,
+                    display_name TEXT,
+                    phone_number TEXT,
+                    passcode_hash TEXT NOT NULL,
+                    created_at DATETIME NOT NULL
+                )
+                """
+            )
+            cursor.execute(
+                """
                 CREATE TABLE IF NOT EXISTS sessions (
                     session_id TEXT PRIMARY KEY,
                     role TEXT NOT NULL,
@@ -391,6 +403,42 @@ def get_call_stats() -> dict[str, int]:
 
 
 # ── Server-side session helpers ────────────────────────────────────────────
+
+
+def get_user_by_username(username: str) -> dict[str, Any] | None:
+    """Return a persisted citizen user account by username (case-insensitive)."""
+    normalized = username.strip().lower()
+    if not normalized:
+        return None
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM auth_accounts WHERE lower(username) = ?",
+            (normalized,),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def create_user_account(
+    *,
+    username: str,
+    passcode_hash: str,
+    display_name: str | None = None,
+    phone_number: str | None = None,
+) -> dict[str, Any]:
+    """Persist a new citizen user account in SQLite."""
+    cleaned = username.strip()
+    now = _utc_now_iso()
+    with _connect() as conn:
+        cursor = conn.execute(
+            """
+            INSERT INTO auth_accounts (username, display_name, phone_number, passcode_hash, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (cleaned, display_name or cleaned, phone_number, passcode_hash, now),
+        )
+        user_id = cursor.lastrowid
+        row = conn.execute("SELECT * FROM auth_accounts WHERE id = ?", (user_id,)).fetchone()
+    return dict(row) if row else {"username": cleaned, "display_name": display_name or cleaned}
 
 
 def create_session_record(

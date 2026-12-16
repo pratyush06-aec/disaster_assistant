@@ -22,7 +22,9 @@ const LANG_OPTIONS: Array<{ value: UiLanguage; label: string }> = [
 
 export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
   const { lang, setLang, t } = useI18n();
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [identifier, setIdentifier] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
   const [passcode, setPasscode] = useState('');
   const [acceptCookie, setAcceptCookie] = useState(true);
   const [cookiePopupOpen, setCookiePopupOpen] = useState(true);
@@ -40,18 +42,33 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
       setError('Passcode is required.');
       return;
     }
+    if (authMode === 'signup' && passcode.length < 4) {
+      setError('Passcode must be at least 4 characters.');
+      return;
+    }
     setSubmitting(true);
     try {
-      const res = await fetch('/api/auth/login', {
+      const endpoint = authMode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
+      const bodyPayload =
+        authMode === 'signup'
+          ? {
+              identifier: identifier.trim(),
+              display_name: identifier.trim(),
+              phone_number: phoneNumber.trim() || null,
+              passcode,
+              accept_cookie: acceptCookie,
+            }
+          : {
+              role,
+              identifier: identifier.trim(),
+              display_name: identifier.trim(),
+              passcode,
+              accept_cookie: acceptCookie,
+            };
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          role,
-          identifier: identifier.trim(),
-          display_name: identifier.trim(),
-          passcode,
-          accept_cookie: acceptCookie,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
@@ -87,11 +104,50 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
       {/* Auth Card centered cleanly over the interactive background globe */}
       <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-lg flex-1 items-center justify-center pb-24">
         <div className="bg-card/55 border-border/80 pointer-events-auto w-full rounded-2xl border p-8 shadow-2xl backdrop-blur-md">
-          <div className="mb-6 flex items-center gap-3.5">
-            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-400">
-              <UserCheck className="size-5.5" strokeWidth={1.75} />
+          <div className="mb-6 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3.5">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-400">
+                <UserCheck className="size-5.5" strokeWidth={1.75} />
+              </div>
+              <h1 className="text-xl font-semibold text-balance">
+                {authMode === 'signup' ? 'Create Account' : t.signInBtn}
+              </h1>
             </div>
-            <h1 className="text-xl font-semibold text-balance">{t.signInBtn}</h1>
+
+            {role !== 'admin' && (
+              <div className="border-border bg-background/55 grid grid-cols-2 rounded-lg border p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signin');
+                    setError(null);
+                  }}
+                  className={cn(
+                    'rounded-md px-2.5 py-1.5 font-medium transition-colors',
+                    authMode === 'signin'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('signup');
+                    setError(null);
+                  }}
+                  className={cn(
+                    'rounded-md px-2.5 py-1.5 font-medium transition-colors',
+                    authMode === 'signup'
+                      ? 'bg-primary text-primary-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  Sign Up
+                </button>
+              </div>
+            )}
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -138,6 +194,25 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
               />
             </div>
 
+            {authMode === 'signup' && (
+              <div>
+                <label
+                  htmlFor={`login-phone-${role}`}
+                  className="mb-1.5 block text-xs font-medium tracking-wide uppercase"
+                >
+                  Phone Number (Optional)
+                </label>
+                <input
+                  id={`login-phone-${role}`}
+                  type="tel"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="border-input bg-background/55 focus-visible:ring-ring min-h-12 w-full rounded-lg border px-3.5 font-mono text-sm outline-none focus-visible:ring-2"
+                />
+              </div>
+            )}
+
             <div>
               <label
                 htmlFor={`login-pass-${role}`}
@@ -172,7 +247,7 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
               ) : (
                 <KeyRound className="size-4 shrink-0" strokeWidth={1.75} />
               )}
-              {t.signInBtn}
+              {authMode === 'signup' ? 'Create Account' : t.signInBtn}
             </Button>
           </form>
         </div>

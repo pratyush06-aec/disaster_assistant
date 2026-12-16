@@ -31,6 +31,7 @@ from models.incident import (
     RejectIncidentRequest,
     ReportIngestRequest,
     SessionInfo,
+    SignupRequest,
 )
 from pipeline.auditor import AuditorStage
 from pipeline.deduper import DeduperStage
@@ -139,6 +140,16 @@ def _build_pipeline(
 def get_stats() -> dict[str, int]:
     """Preserve existing call stats endpoint used by the dashboard."""
     return db.get_call_stats()
+
+
+@app.post("/api/auth/signup", response_model=SessionInfo, status_code=201)
+def auth_signup(payload: SignupRequest) -> SessionInfo:
+    try:
+        return sessions.signup_and_create_session(payload)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @app.post("/api/auth/login", response_model=SessionInfo)
@@ -545,18 +556,19 @@ async def trigger_outbound_call(
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
 
-def start_stats_server(port: int = 8089) -> None:
+def start_stats_server(port: int | None = None) -> None:
     """Start the FastAPI HTTP server in a background daemon thread."""
     if os.environ.get("PYTEST_CURRENT_TEST"):
         return
-    config = uvicorn.Config(app, host="0.0.0.0", port=port, log_level="warning")
+    resolved_port = port if port is not None else int(os.environ.get("PORT", "8089"))
+    config = uvicorn.Config(app, host="0.0.0.0", port=resolved_port, log_level="warning")
     server = uvicorn.Server(config)
 
     def _run() -> None:
         try:
             server.run()
         except OSError as exc:
-            logger.warning("Stats server on port %d skipped (%s)", port, exc)
+            logger.warning("Stats server on port %d skipped (%s)", resolved_port, exc)
 
     thread = threading.Thread(target=_run, daemon=True)
     thread.start()

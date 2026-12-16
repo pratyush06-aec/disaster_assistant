@@ -16,8 +16,18 @@ export async function POST(req: NextRequest) {
     });
 
     if (!backendRes.ok) {
-      const detail = await backendRes.text();
-      return NextResponse.json({ error: detail || 'Authentication failed' }, { status: 401 });
+      const text = await backendRes.text();
+      let errorMsg = text || 'Authentication failed';
+      try {
+        const parsed = JSON.parse(text) as { detail?: string };
+        if (parsed.detail) errorMsg = parsed.detail;
+      } catch {
+        // keep raw text
+      }
+      return NextResponse.json(
+        { error: errorMsg },
+        { status: backendRes.status === 404 ? 502 : backendRes.status }
+      );
     }
 
     const session = await backendRes.json();

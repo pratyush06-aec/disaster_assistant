@@ -158,6 +158,15 @@ class LoginRequest(BaseModel):
     passcode: str = Field(default="", max_length=128)
 
 
+class SignupRequest(BaseModel):
+    """Citizen account registration payload."""
+
+    identifier: str = Field(min_length=1, max_length=128)
+    display_name: str | None = Field(default=None, max_length=128)
+    phone_number: str | None = Field(default=None, max_length=32)
+    passcode: str = Field(min_length=4, max_length=128)
+
+
 class SessionInfo(BaseModel):
     """Server-side session metadata returned after validating session-id."""
 
