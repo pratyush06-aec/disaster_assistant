@@ -85,16 +85,16 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
       />
 
       {/* Auth Card centered cleanly over the interactive background globe */}
-      <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-md flex-1 items-center justify-center pb-24">
-        <div className="bg-card/90 border-border pointer-events-auto w-full rounded-2xl border p-6 shadow-2xl backdrop-blur-md">
-          <div className="mb-5 flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-400">
-              <UserCheck className="size-5" strokeWidth={1.75} />
+      <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-lg flex-1 items-center justify-center pb-24">
+        <div className="bg-card/55 border-border/80 pointer-events-auto w-full rounded-2xl border p-8 shadow-2xl backdrop-blur-md">
+          <div className="mb-6 flex items-center gap-3.5">
+            <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-400">
+              <UserCheck className="size-5.5" strokeWidth={1.75} />
             </div>
-            <h1 className="text-lg font-semibold text-balance">{t.signInBtn}</h1>
+            <h1 className="text-xl font-semibold text-balance">{t.signInBtn}</h1>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-5">
             {/* Language choice inside auth */}
             <div>
               <span className="mb-1.5 block text-xs font-medium tracking-wide uppercase">
@@ -111,7 +111,7 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
                       'min-h-10 rounded-lg border px-2 text-xs font-medium transition-colors',
                       lang === opt.value
                         ? 'border-primary bg-primary text-primary-foreground'
-                        : 'border-border bg-background/80 text-muted-foreground hover:text-foreground'
+                        : 'border-border bg-background/55 text-muted-foreground hover:text-foreground'
                     )}
                   >
                     {opt.label}
@@ -134,7 +134,7 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="e.g. Asha Devi / user-id"
-                className="border-input bg-background/85 focus-visible:ring-ring min-h-11 w-full rounded-lg border px-3 text-sm outline-none focus-visible:ring-2"
+                className="border-input bg-background/55 focus-visible:ring-ring min-h-12 w-full rounded-lg border px-3.5 text-sm outline-none focus-visible:ring-2"
               />
             </div>
 
