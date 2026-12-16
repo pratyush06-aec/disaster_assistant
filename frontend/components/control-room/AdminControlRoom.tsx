@@ -162,7 +162,7 @@ export function AdminControlRoom({
       {/* A. Overview Metrics */}
       <section
         aria-label="Control Room Overview"
-        className="mb-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-6"
+        className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
       >
         {[
           { label: t.overviewTotal, value: overview.total, accent: 'text-foreground' },

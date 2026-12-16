@@ -222,7 +222,7 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
       />
 
       {/* Auth Card centered cleanly over the interactive background globe */}
-      <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-lg flex-1 items-center justify-center pb-24">
+      <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-lg flex-1 items-center justify-center px-3 py-4 pb-40 sm:px-4 sm:py-6 sm:pb-24">
         {CLERK_ENABLED && !forceOperatorForm && role !== 'admin' ? (
           <ClerkCitizenAuth
             acceptCookie={acceptCookie}
@@ -230,7 +230,7 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
             onSwitchToOperator={() => setForceOperatorForm(true)}
           />
         ) : (
-        <div className="bg-card/55 border-border/80 pointer-events-auto w-full rounded-2xl border p-8 shadow-2xl backdrop-blur-md">
+        <div className="bg-card/55 border-border/80 pointer-events-auto w-full rounded-2xl border p-5 shadow-2xl backdrop-blur-md sm:p-8">
           <div className="mb-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
               <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-400">

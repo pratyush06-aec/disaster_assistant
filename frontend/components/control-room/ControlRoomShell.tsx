@@ -54,8 +54,8 @@ export function ControlRoomShell({
 
       {/* Navbar hidden before auth; shown after signing in with right-side circular profile dropdown */}
       {session && (
-        <header className="relative z-20 mx-auto w-full max-w-7xl px-4 py-3 sm:px-6">
-          <div className="border-border/80 bg-card/90 flex items-center justify-between gap-3 rounded-full border px-5 py-2.5 shadow-md backdrop-blur-md">
+        <header className="relative z-20 mx-auto w-full max-w-7xl px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-6 sm:py-3">
+          <div className="border-border/80 bg-card/90 flex items-center justify-between gap-3 rounded-full border px-4 py-2 shadow-md backdrop-blur-md sm:px-5 sm:py-2.5">
             <div className="flex items-center gap-3">
               <div className="flex size-10 shrink-0 items-center justify-center rounded-full border border-red-500/30 bg-red-500/15 text-red-400">
                 <span className="text-base font-bold tracking-tight">P</span>

@@ -204,7 +204,7 @@ export function TicketTrackerModal({ incident, onClose }: TicketTrackerModalProp
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#ff4d4d]/35 bg-[#140606]/95 p-5 text-[#f6efee] shadow-[0_24px_64px_rgba(5,0,0,0.95),0_0_36px_rgba(188,11,11,0.32)]">
+      <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-[#ff4d4d]/35 bg-[#140606]/95 p-4 text-[#f6efee] shadow-[0_24px_64px_rgba(5,0,0,0.95),0_0_36px_rgba(188,11,11,0.32)] sm:p-5">
         {/* Header */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#ff4d4d]/20 pb-3">
           <div>
@@ -258,7 +258,7 @@ export function TicketTrackerModal({ incident, onClose }: TicketTrackerModalProp
           </div>
 
           {hasCoords ? (
-            <div ref={mapContainerRef} className="h-72 w-full" />
+            <div ref={mapContainerRef} className="h-56 w-full sm:h-72" />
           ) : (
             <div className="flex h-48 flex-col items-center justify-center gap-1.5 p-4 text-center text-xs text-[#b89c9a]">
               <MapPin className="size-5 text-[#ff4d4d]/60" strokeWidth={1.75} />

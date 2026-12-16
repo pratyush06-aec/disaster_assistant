@@ -431,7 +431,7 @@ export function UserDashboard({ appConfig }: UserDashboardProps) {
           onMouseEnter={() => openHover('voice')}
           onMouseLeave={scheduleHoverClose}
           className={cn(
-            'absolute top-4 left-4 z-30 w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[#ff4d4d]/35 bg-[#140606]/95 p-5 text-[#f6efee] shadow-[0_20px_50px_rgba(5,0,0,0.92),0_0_32px_rgba(188,11,11,0.32)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] sm:left-6',
+            'absolute inset-x-3 bottom-20 z-30 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-2xl border border-[#ff4d4d]/35 bg-[#140606]/95 p-4 text-[#f6efee] shadow-[0_20px_50px_rgba(5,0,0,0.92),0_0_32px_rgba(188,11,11,0.32)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] sm:inset-x-auto sm:top-4 sm:bottom-auto sm:left-6 sm:w-full sm:max-w-sm sm:p-5',
             activeCard === 'voice'
               ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
               : 'pointer-events-none -translate-y-1 scale-95 opacity-0'
@@ -511,7 +511,7 @@ export function UserDashboard({ appConfig }: UserDashboardProps) {
           onMouseEnter={() => openHover('typing')}
           onMouseLeave={scheduleHoverClose}
           className={cn(
-            'absolute top-4 right-4 z-30 w-[calc(100%-2rem)] max-w-sm rounded-2xl border border-[#88ccff]/35 bg-[#140606]/95 p-5 text-[#f6efee] shadow-[0_20px_50px_rgba(5,0,0,0.92),0_0_32px_rgba(136,204,255,0.18)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] sm:right-6',
+            'absolute inset-x-3 bottom-20 z-30 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-2xl border border-[#88ccff]/35 bg-[#140606]/95 p-4 text-[#f6efee] shadow-[0_20px_50px_rgba(5,0,0,0.92),0_0_32px_rgba(136,204,255,0.18)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] sm:inset-x-auto sm:top-4 sm:right-6 sm:bottom-auto sm:w-full sm:max-w-sm sm:p-5',
             activeCard === 'typing'
               ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
               : 'pointer-events-none -translate-y-1 scale-95 opacity-0'
@@ -592,7 +592,7 @@ export function UserDashboard({ appConfig }: UserDashboardProps) {
           onMouseEnter={() => openHover('tickets')}
           onMouseLeave={scheduleHoverClose}
           className={cn(
-            'absolute bottom-4 left-1/2 z-30 w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 rounded-2xl border border-[#ff4d4d]/35 bg-[#140606]/95 p-5 text-[#f6efee] shadow-[0_20px_50px_rgba(5,0,0,0.92),0_0_32px_rgba(188,11,11,0.3)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]',
+            'absolute inset-x-3 bottom-20 z-30 max-h-[calc(100dvh-11rem)] overflow-y-auto rounded-2xl border border-[#ff4d4d]/35 bg-[#140606]/95 p-4 text-[#f6efee] shadow-[0_20px_50px_rgba(5,0,0,0.92),0_0_32px_rgba(188,11,11,0.3)] backdrop-blur-md transition-[opacity,transform] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] sm:inset-x-auto sm:bottom-4 sm:left-1/2 sm:w-[calc(100%-2rem)] sm:max-w-2xl sm:-translate-x-1/2 sm:p-5',
             activeCard === 'tickets'
               ? 'pointer-events-auto translate-y-0 scale-100 opacity-100'
               : 'pointer-events-none translate-y-2 scale-95 opacity-0'
@@ -658,36 +658,36 @@ export function UserDashboard({ appConfig }: UserDashboardProps) {
           )}
         </section>
 
-        {/* Mobile-friendly quick trigger bar for touch devices */}
-        <div className="pointer-events-auto mt-4 flex flex-wrap justify-center gap-2 sm:hidden">
+        {/* Mobile-friendly bottom action bar for touch devices */}
+        <div className="pointer-events-auto fixed inset-x-0 bottom-0 z-20 grid grid-cols-3 gap-2 bg-gradient-to-t from-[#050000] via-[#050000]/90 to-transparent px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:hidden">
           <Button
             type="button"
             size="sm"
-            onClick={() => setPinnedHotspot('voice')}
-            className="min-h-10 gap-1.5 bg-[#bc0b0b] text-[#fff6f6] hover:bg-[#ff3300]"
+            onClick={() => setPinnedHotspot((prev) => (prev === 'voice' ? null : 'voice'))}
+            className="min-h-11 gap-1.5 bg-[#bc0b0b] px-2 text-xs text-[#fff6f6] hover:bg-[#ff3300]"
           >
-            <Mic className="size-4" />
-            {t.startVoiceTitle}
+            <Mic className="size-4 shrink-0" />
+            <span className="truncate">Voice</span>
           </Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => setPinnedHotspot('typing')}
-            className="min-h-10 gap-1.5 border-[#88ccff]/40 bg-[#140606] text-[#88ccff]"
+            onClick={() => setPinnedHotspot((prev) => (prev === 'typing' ? null : 'typing'))}
+            className="min-h-11 gap-1.5 border-[#88ccff]/40 bg-[#140606]/95 px-2 text-xs text-[#88ccff]"
           >
-            <ShieldAlert className="size-4" />
-            {t.textReportTitle}
+            <ShieldAlert className="size-4 shrink-0" />
+            <span className="truncate">Report</span>
           </Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => setPinnedHotspot('tickets')}
-            className="min-h-10 gap-1.5 border-[#ff4d4d]/35 bg-[#140606] text-[#ffd8d4]"
+            onClick={() => setPinnedHotspot((prev) => (prev === 'tickets' ? null : 'tickets'))}
+            className="min-h-11 gap-1.5 border-[#ff4d4d]/35 bg-[#140606]/95 px-2 text-xs text-[#ffd8d4]"
           >
-            <FileText className="size-4" />
-            {t.myReportsTitle} ({myIncidents.length})
+            <FileText className="size-4 shrink-0" />
+            <span className="truncate">Tickets ({myIncidents.length})</span>
           </Button>
         </div>
       </div>
