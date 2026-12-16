@@ -1,5 +1,6 @@
 import localFont from 'next/font/local';
 import { headers } from 'next/headers';
+import { ClerkProvider } from '@clerk/nextjs';
 import { ThemeProvider } from '@/components/app/theme-provider';
 import { Toaster } from '@/components/ui/sonner';
 import { I18nProvider } from '@/lib/i18n';
@@ -28,7 +29,9 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   const styles = getStyles(appConfig);
   const { pageTitle, pageDescription } = appConfig;
 
-  return (
+  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+
+  const content = (
     <html
       lang="en"
       suppressHydrationWarning
@@ -54,4 +57,6 @@ export default async function RootLayout({ children }: RootLayoutProps) {
       </body>
     </html>
   );
+
+  return clerkEnabled ? <ClerkProvider>{content}</ClerkProvider> : content;
 }

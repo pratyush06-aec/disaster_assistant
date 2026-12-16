@@ -228,6 +228,12 @@ export function UserDashboard({ appConfig }: UserDashboardProps) {
       liveSession.end();
     }
     await authFetch('/api/auth/logout', { method: 'POST' });
+    if (typeof window !== 'undefined') {
+      const clerkGlobal = (window as { Clerk?: { signOut?: () => Promise<void> } }).Clerk;
+      if (clerkGlobal?.signOut) {
+        await clerkGlobal.signOut().catch(() => {});
+      }
+    }
     setEphemeralSessionId(null);
     setSession(null);
     setMyIncidents([]);

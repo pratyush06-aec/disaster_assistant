@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { SignIn, SignUp, useUser } from '@clerk/nextjs';
 import { Cookie, KeyRound, Loader2, ShieldOff, UserCheck } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -20,8 +21,122 @@ const LANG_OPTIONS: Array<{ value: UiLanguage; label: string }> = [
   { value: 'bn', label: 'বাংলা' },
 ];
 
+const CLERK_ENABLED = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+
+const CLERK_APPEARANCE = {
+  variables: {
+    colorPrimary: '#bc0b0b',
+    colorBackground: 'rgba(20, 6, 6, 0.72)',
+    colorText: '#f6efee',
+    colorTextSecondary: '#b89c9a',
+    colorInputBackground: 'rgba(5, 0, 0, 0.65)',
+    colorInputText: '#f6efee',
+    borderRadius: '0.75rem',
+  },
+  elements: {
+    card: 'border border-[#ff4d4d]/25 backdrop-blur-md shadow-2xl',
+    formButtonPrimary: 'bg-[#bc0b0b] hover:bg-[#ff3300] text-[#fff6f6]',
+    footerActionLink: 'text-[#ff4d4d] hover:text-[#ff3300]',
+  },
+};
+
+function ClerkCitizenAuth({
+  acceptCookie,
+  onAuthenticated,
+  onSwitchToOperator,
+}: {
+  acceptCookie: boolean;
+  onAuthenticated: (session: PublicSession) => void;
+  onSwitchToOperator: () => void;
+}) {
+  const { isLoaded, isSignedIn, user } = useUser();
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [syncing, setSyncing] = useState(false);
+  const syncedRef = useRef(false);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !user || syncedRef.current) return;
+    syncedRef.current = true;
+    setSyncing(true);
+    fetch('/api/auth/clerk-session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accept_cookie: acceptCookie }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Sync failed');
+        const data = await res.json();
+        setEphemeralSessionId(
+          data.cookie_accepted === false && data.ephemeral_session_id
+            ? String(data.ephemeral_session_id)
+            : null
+        );
+        onAuthenticated(data.session);
+      })
+      .catch(() => {
+        syncedRef.current = false;
+        setSyncing(false);
+      });
+  }, [isLoaded, isSignedIn, user, acceptCookie, onAuthenticated]);
+
+  if (syncing || (isLoaded && isSignedIn)) {
+    return (
+      <div className="bg-card/55 border-border/80 pointer-events-auto flex w-full flex-col items-center justify-center gap-3 rounded-2xl border p-8 shadow-2xl backdrop-blur-md">
+        <Loader2 className="size-6 animate-spin text-[#ff4d4d]" />
+        <p className="text-sm text-[#ffd8d4]">Preparing your dashboard...</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="pointer-events-auto flex w-full flex-col items-center gap-3">
+      <div className="border-border/80 bg-card/65 grid w-full max-w-sm grid-cols-2 rounded-xl border p-1 text-xs backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => setMode('signin')}
+          className={cn(
+            'rounded-lg py-2 font-medium transition-colors',
+            mode === 'signin'
+              ? 'bg-[#bc0b0b] text-[#fff6f6]'
+              : 'text-[#b89c9a] hover:text-[#f6efee]'
+          )}
+        >
+          Sign In
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('signup')}
+          className={cn(
+            'rounded-lg py-2 font-medium transition-colors',
+            mode === 'signup'
+              ? 'bg-[#bc0b0b] text-[#fff6f6]'
+              : 'text-[#b89c9a] hover:text-[#f6efee]'
+          )}
+        >
+          Sign Up
+        </button>
+      </div>
+
+      {mode === 'signin' ? (
+        <SignIn routing="hash" appearance={CLERK_APPEARANCE} />
+      ) : (
+        <SignUp routing="hash" appearance={CLERK_APPEARANCE} />
+      )}
+
+      <button
+        type="button"
+        onClick={onSwitchToOperator}
+        className="text-xs text-[#b89c9a] underline-offset-4 hover:text-[#ffd8d4] hover:underline"
+      >
+        Control Room Operator Sign In →
+      </button>
+    </div>
+  );
+}
+
 export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
   const { lang, setLang, t } = useI18n();
+  const [forceOperatorForm, setForceOperatorForm] = useState(role === 'admin');
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [identifier, setIdentifier] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
@@ -74,9 +189,7 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
         const body = await res.json().catch(() => ({}));
         if (body.code === 'USER_NOT_FOUND' && authMode === 'signin' && role !== 'admin') {
           setAuthMode('signup');
-          setError(
-            `No account found for "${identifier.trim()}". Complete sign up below to create your account.`
-          );
+          setError(null);
           return;
         }
         setError(body.error || 'Authentication failed. Check credentials.');
@@ -110,6 +223,13 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
 
       {/* Auth Card centered cleanly over the interactive background globe */}
       <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-lg flex-1 items-center justify-center pb-24">
+        {CLERK_ENABLED && !forceOperatorForm && role !== 'admin' ? (
+          <ClerkCitizenAuth
+            acceptCookie={acceptCookie}
+            onAuthenticated={onAuthenticated}
+            onSwitchToOperator={() => setForceOperatorForm(true)}
+          />
+        ) : (
         <div className="bg-card/55 border-border/80 pointer-events-auto w-full rounded-2xl border p-8 shadow-2xl backdrop-blur-md">
           <div className="mb-6 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3.5">
@@ -256,8 +376,19 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
               )}
               {authMode === 'signup' ? 'Create Account' : t.signInBtn}
             </Button>
+
+            {CLERK_ENABLED && forceOperatorForm && role !== 'admin' && (
+              <button
+                type="button"
+                onClick={() => setForceOperatorForm(false)}
+                className="block w-full text-center text-xs text-[#b89c9a] underline-offset-4 hover:text-[#ffd8d4] hover:underline"
+              >
+                ← Back to Citizen Sign In / Sign Up
+              </button>
+            )}
           </form>
         </div>
+        )}
       </div>
 
       {/* Footer Cookie Consent Popup — completely disappears once accepted or rejected */}
