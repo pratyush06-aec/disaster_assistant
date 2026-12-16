@@ -74,7 +74,7 @@ COPY --from=build --chown=appuser:appuser /app /app
 # This improves security by not running as root
 USER appuser
 
-# Run the AgentServer using UV
-# UV will activate the virtual environment and run the agent.
-# The "start" command tells the AgentServer to connect to LiveKit and begin waiting for jobs.
-CMD ["uv", "run", "--no-sync", "python", "src/agent.py", "start"]
+ENV UV_CACHE_DIR=/tmp/uv-cache
+
+# Run the AgentServer directly from the built virtual environment (avoids uv cache writes in /app)
+CMD ["/app/.venv/bin/python", "src/agent.py", "start"]
