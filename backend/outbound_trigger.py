@@ -3,96 +3,38 @@ Outbound Call Trigger Script for Disaster Response Agent.
 
 Usage:
     uv run python outbound_trigger.py +91XXXXXXXXXX
-
-This script uses the LiveKit Server SDK to create a SIP participant,
-which causes LiveKit to dial the given phone number via the configured
-SIP outbound trunk (Twilio). When the callee answers, they are placed
-into a LiveKit room where the disaster response agent (Pooja) greets them.
 """
 
 import asyncio
 import sys
-import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from livekit import api
 
-# Load environment variables
-env_path = Path(__file__).resolve().parent / ".env.local"
-load_dotenv(env_path, override=True)
+_backend_dir = Path(__file__).resolve().parent
+sys.path.insert(0, str(_backend_dir / "src"))
+
+for _env_file in (_backend_dir / ".env", _backend_dir / ".env.local"):
+    if _env_file.exists():
+        load_dotenv(_env_file, override=True)
+
+from services.telephony import initiate_outbound_welfare_call  # noqa: E402
 
 
-async def make_outbound_call(phone_number: str):
-    """Initiate an outbound SIP call to the given phone number."""
-
-    livekit_url = os.environ.get("LIVEKIT_URL")
-    api_key = os.environ.get("LIVEKIT_API_KEY")
-    api_secret = os.environ.get("LIVEKIT_API_SECRET")
-    sip_trunk_id = os.environ.get("SIP_OUTBOUND_TRUNK_ID")
-
-    if not all([livekit_url, api_key, api_secret, sip_trunk_id]):
-        print("ERROR: Missing required environment variables.")
-        print("Ensure LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET, and SIP_OUTBOUND_TRUNK_ID are set in .env.local")
-        sys.exit(1)
-
-    # Normalize phone number
-    if not phone_number.startswith("+"):
-        phone_number = f"+91{phone_number}"
-
-    room_name = f"outbound-welfare-check-{phone_number.replace('+', '')}"
-
-    print(f"╔══════════════════════════════════════════╗")
-    print(f"║  DISASTER RESPONSE OUTBOUND CALL         ║")
-    print(f"╠══════════════════════════════════════════╣")
-    print(f"║  Dialing: {phone_number:<30} ║")
-    print(f"║  Room:    {room_name:<30} ║")
-    # print(f"║  Trunk:   {sip_trunk_id[:20]+'...':<30} ║") # Commented out to prevent credential exposure in logs
-    print(f"╚══════════════════════════════════════════╝")
-
-    lk_api = api.LiveKitAPI(
-        url=livekit_url,
-        api_key=api_key,
-        api_secret=api_secret,
-    )
-
+async def make_outbound_call(phone_number: str) -> None:
+    """Initiate an outbound SIP call via the shared telephony service."""
     try:
-        # First, create an agent dispatch so the agent is ready in the room
-        # before the callee picks up
-        await lk_api.agent_dispatch.create_dispatch(
-            api.CreateAgentDispatchRequest(
-                agent_name="my-agent",
-                room=room_name,
-            )
+        result = await initiate_outbound_welfare_call(
+            phone_number, requested_by="cli", enforce_cooldown=False
         )
-        print("✓ Agent dispatched to room, waiting for agent to connect...")
-        await asyncio.sleep(2)
-
-        # Now dial the phone number
-        participant = await lk_api.sip.create_sip_participant(
-            api.CreateSIPParticipantRequest(
-                sip_trunk_id=sip_trunk_id,
-                sip_call_to=phone_number,
-                room_name=room_name,
-                participant_identity=phone_number,
-                participant_name="Welfare Check Callee",
-            )
-        )
-        print(f"✓ Call initiated! SIP Participant ID: {participant.participant_id}")
-        print("  The phone should be ringing now...")
-        print("  Press Ctrl+C to exit this script (the call continues independently).")
-
-        # Keep the script alive so the user can see the status
-        while True:
-            await asyncio.sleep(1)
-
-    except KeyboardInterrupt:
-        print("\nScript exited. The call may still be active in the LiveKit room.")
-    except Exception as e:
-        print(f"\n✗ Error: {e}")
+    except Exception as exc:
+        print(f"\n✗ Error: {exc}")
         sys.exit(1)
-    finally:
-        await lk_api.aclose()
+
+    print("✓ Call initiated!")
+    print(f"  Callee: {result['masked_phone']}")
+    print(f"  Room:   {result['room_name']}")
+    print(f"  SIP ID: {result['sip_participant_id']}")
 
 
 if __name__ == "__main__":
@@ -100,5 +42,4 @@ if __name__ == "__main__":
         print("Usage: uv run python outbound_trigger.py +91XXXXXXXXXX")
         sys.exit(1)
 
-    target_number = sys.argv[1]
-    asyncio.run(make_outbound_call(target_number))
+    asyncio.run(make_outbound_call(sys.argv[1]))

@@ -127,3 +127,29 @@ Edit `frontend/app-config.ts` — company name, page title, logo paths, accent c
 - LiveKit Agents SDK: https://docs.livekit.io/agents
 - LiveKit Agents UI: https://livekit.io/ui
 - Deepgram STT: https://developers.deepgram.com
+
+## Agent skills
+
+All six global skill suites are active and integrated into this repository's workflow. Follow them on every change:
+
+### Issue tracker
+
+Issues for `pratyush06-aec/murf-livekit-starter` are tracked via GitHub (`gh` CLI), with `.scratch/` as offline/sandbox fallback. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Canonical triage roles (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context repo (`GLOSSARY.md` + `docs/adr/`). See `docs/agents/domain.md`.
+
+### Engineering & UI craft standards (mandatory on every line of code)
+
+1. **Minimalism & Scope (`ponytail`)**: Solve the whole problem with the smallest complete change. Reuse existing repo helpers/dependencies, avoid speculative wrappers or bloat, leave a focused test/self-check for non-trivial logic, and mark any deliberate limit with `shortcut: <limit>, <when to upgrade>`.
+2. **Real Engineering (`mattpocock/skills`)**: Design deep modules behind clean interfaces, test at public seams (TDD vertical slices without tautological assertions), diagnose bugs with a reproducible failing case first, and stick strictly to `GLOSSARY.md` terminology.
+3. **UI Baseline & Accessibility (`ibelick/ui-skills`)**: Use `cn` from `@/lib/shadcn/utils`, Tailwind `size-*` for square elements, `h-dvh` instead of `h-screen`, `safe-area-inset` for fixed bars/sheets, Radix/accessible primitives (`frontend/components/ui/`), `aria-label` on icon-only buttons, `AlertDialog` for destructive confirmations, compositor-only animations (`transform`, `opacity`), and no unrequested AI slop/gradients.
+4. **Motion & Design Engineering (`emilkowalski/skills`)**: Zero animation on keyboard shortcuts/high-frequency actions, sub-300ms UI transitions with `ease-out` curves (`cubic-bezier(0.23, 1, 0.32, 1)`), `scale(0.97)`/`:active` tactile feedback, `flex-shrink: 0` on icons/avatars, `tabular-nums` for dynamic numbers, and Sonner (`frontend/components/ui/sonner.tsx`) for toasts.
+5. **Interface Polish (`jakubkrehel/make-interfaces-feel-better`)**: Concentric border radii (`outer = inner + padding`), optical alignment, layered shadows for elevation vs borders for structure, `-webkit-font-smoothing: antialiased`, `text-wrap: balance`/`pretty`, `transition` with explicit properties (never `transition: all`), minimum 44x44px mobile / 40x40px desktop hit targets, and consistent `lucide-react` stroke weights via `currentColor`.
+6. **Stitch Design System (`google-labs-code/stitch-skills`)**: When working with Stitch or documenting design tokens, maintain token integrity in `DESIGN.md`, strip mockup artifacts, and bind components to Tailwind/CSS design tokens in `frontend/styles/globals.css`.
+

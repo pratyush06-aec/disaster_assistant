@@ -1,6 +1,7 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { AccessToken, type AccessTokenOptions, type VideoGrant } from 'livekit-server-sdk';
 import { RoomConfiguration } from '@livekit/protocol';
+import { getBackendApiUrl, readSessionId } from '@/lib/server-session';
 
 type ConnectionDetails = {
   serverUrl: string;
@@ -9,114 +10,94 @@ type ConnectionDetails = {
   participantToken: string;
 };
 
-// NOTE: you are expected to define the following environment variables in `.env.local`:
-const API_KEY = process.env.LIVEKIT_API_KEY;
-const API_SECRET = process.env.LIVEKIT_API_SECRET;
-const LIVEKIT_URL = process.env.LIVEKIT_URL;
-const AGENT_NAME = process.env.AGENT_NAME;
-
-// don't cache the results
 export const revalidate = 0;
 
-// ── DEBUG helpers ────────────────────────────────────────────────────────────
-function dbg(tag: string, ...args: unknown[]) {
-  // console.log(`[DEBUG][TOKEN-API][${tag}]`, ...args);
-}
-function dbgErr(tag: string, ...args: unknown[]) {
-  // console.error(`[ERROR][TOKEN-API][${tag}]`, ...args);
-}
-
-export async function POST(req: Request) {
-  dbg('REQUEST', '─── Incoming POST /api/token ───');
-  dbg('ENV-CHECK', `LIVEKIT_URL=${LIVEKIT_URL ?? 'UNDEFINED'}`);
-  dbg('ENV-CHECK', `LIVEKIT_API_KEY=${API_KEY ? API_KEY.slice(0, 6) + '...' : 'UNDEFINED'}`);
-  dbg('ENV-CHECK', `LIVEKIT_API_SECRET=${API_SECRET ? '***set***' : 'UNDEFINED'}`);
-  dbg('ENV-CHECK', `AGENT_NAME=${AGENT_NAME ?? 'UNDEFINED (no explicit dispatch)'}`);
-
+export async function POST(req: NextRequest) {
   try {
-    if (LIVEKIT_URL === undefined) {
-      throw new Error('LIVEKIT_URL is not defined');
-    }
-    if (API_KEY === undefined) {
-      throw new Error('LIVEKIT_API_KEY is not defined');
-    }
-    if (API_SECRET === undefined) {
-      throw new Error('LIVEKIT_API_SECRET is not defined');
+    const sessionId = readSessionId(req);
+    if (!sessionId) {
+      return NextResponse.json({ error: 'Authentication required' }, { status: 401 });
     }
 
-    dbg('ENV-CHECK', '✅ All required env vars are present');
+    const sessionRes = await fetch(`${getBackendApiUrl()}/api/auth/session`, {
+      method: 'GET',
+      headers: { 'X-Session-Id': sessionId },
+      cache: 'no-store',
+    }).catch(() => null);
 
-    // Parse room config from request body (if provided).
-    dbg('BODY', 'Parsing request body...');
+    if (!sessionRes || !sessionRes.ok) {
+      return NextResponse.json({ error: 'Session expired or invalid' }, { status: 401 });
+    }
+    const activeSession = await sessionRes.json();
+
+    const apiKey = process.env.LIVEKIT_API_KEY?.trim();
+    const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+    const livekitUrl = process.env.LIVEKIT_URL?.trim();
+    const agentName = process.env.AGENT_NAME?.trim();
+
+    if (!livekitUrl || !apiKey || !apiSecret) {
+      throw new Error('LiveKit server credentials are not configured');
+    }
+
     const body = await req.json().catch(() => ({}));
-    dbg('BODY', 'Request body:', JSON.stringify(body));
-
     let roomConfig: RoomConfiguration | undefined;
     if (body?.room_config) {
-      dbg('ROOM-CONFIG', 'Using room_config from request body');
       roomConfig = RoomConfiguration.fromJson(body.room_config, { ignoreUnknownFields: true });
-    } else if (AGENT_NAME) {
-      dbg('ROOM-CONFIG', `Using AGENT_NAME="${AGENT_NAME}" for explicit agent dispatch`);
-      // When AGENT_NAME is set, configure explicit agent dispatch so the named
-      // agent worker picks up the job when a user joins the room.
+    } else if (agentName) {
       roomConfig = RoomConfiguration.fromJson(
-        { agents: [{ agentName: AGENT_NAME }] },
+        { agents: [{ agentName }] },
         { ignoreUnknownFields: true }
       );
-    } else {
-      dbg('ROOM-CONFIG', 'No room_config and no AGENT_NAME — using default dispatch');
     }
 
-    // Generate participant token
-    const participantName = 'user';
-    const participantIdentity = `voice_assistant_user_${Math.floor(Math.random() * 10_000)}`;
-    const roomName = `voice_assistant_room_${Math.floor(Math.random() * 10_000)}`;
-
-    dbg('TOKEN', `Generating token for participant="${participantIdentity}" room="${roomName}"`);
+    const participantName = activeSession.display_name || activeSession.subject_id || 'citizen';
+    const participantIdentity =
+      activeSession.phone_number ||
+      activeSession.subject_id ||
+      `voice_user_${Math.floor(Math.random() * 10_000)}`;
+    const roomName = `disaster_hotline_${Math.floor(Math.random() * 100_000)}`;
 
     const participantToken = await createParticipantToken(
-      { identity: participantIdentity, name: participantName },
+      apiKey,
+      apiSecret,
+      {
+        identity: participantIdentity,
+        name: participantName,
+        metadata: JSON.stringify({
+          user_id: activeSession.subject_id,
+          role: activeSession.role,
+          phone_number: activeSession.phone_number ?? null,
+        }),
+      },
       roomName,
       roomConfig
     );
 
-    dbg('TOKEN', `✅ Token generated (length=${participantToken.length})`);
-
-    // Return connection details
     const data: ConnectionDetails = {
-      serverUrl: LIVEKIT_URL,
+      serverUrl: livekitUrl,
       roomName,
       participantName,
       participantToken,
     };
 
-    dbg(
-      'RESPONSE',
-      `✅ Returning connection details: serverUrl=${data.serverUrl}, room=${data.roomName}`
-    );
-
-    const headers = new Headers({
-      'Cache-Control': 'no-store',
+    return NextResponse.json(data, {
+      headers: { 'Cache-Control': 'no-store' },
     });
-    return NextResponse.json(data, { headers });
   } catch (error) {
-    if (error instanceof Error) {
-      dbgErr('HANDLER', `❌ Error in POST /api/token: ${error.message}`);
-      dbgErr('HANDLER', `Stack trace:`, error.stack);
-      // console.error(error);
-      return new NextResponse(error.message, { status: 500 });
-    }
+    console.error('[api/token] error:', error);
+    const message = error instanceof Error ? error.message : 'Token generation error';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
 function createParticipantToken(
+  apiKey: string,
+  apiSecret: string,
   userInfo: AccessTokenOptions,
   roomName: string,
   roomConfig?: RoomConfiguration
 ): Promise<string> {
-  dbg('JWT', `Creating AccessToken: identity=${userInfo.identity}, ttl=15m`);
-
-  const at = new AccessToken(API_KEY, API_SECRET, {
+  const at = new AccessToken(apiKey, apiSecret, {
     ...userInfo,
     ttl: '15m',
   });
@@ -128,14 +109,8 @@ function createParticipantToken(
     canSubscribe: true,
   };
   at.addGrant(grant);
-
-  dbg('JWT', `Grant added: room=${roomName}, roomJoin=true, canPublish=true`);
-
   if (roomConfig) {
     at.roomConfig = roomConfig;
-    dbg('JWT', `Room config attached to token`);
   }
-
-  dbg('JWT', 'Signing JWT...');
   return at.toJwt();
 }

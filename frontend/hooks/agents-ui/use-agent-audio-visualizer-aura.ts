@@ -60,7 +60,7 @@ export function useAgentAudioVisualizerAura(
 
   const { localParticipant } = useLocalParticipant();
   const localMicTrack = localParticipant?.getTrackPublication(Track.Source.Microphone)?.track;
-  const localVolume = useTrackVolume(localMicTrack as TrackReference, {
+  const localVolume = useTrackVolume(localMicTrack as unknown as TrackReference, {
     fftSize: 512,
     smoothingTimeConstant: 0.55,
   });

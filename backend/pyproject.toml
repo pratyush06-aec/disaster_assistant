@@ -9,10 +9,16 @@ description = "Voice AI agent starter powered by Murf Falcon TTS and LiveKit Age
 requires-python = ">=3.10, <3.15"
 
 dependencies = [
-    "livekit-agents[deepgram,google,silero,turn-detector]~=1.4",
+    "livekit-agents[deepgram,google,groq,silero,turn-detector]~=1.4",
     "livekit-murf>=0.1.1",
     "livekit-plugins-noise-cancellation~=0.2",
     "livekit-api>=1.0.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.32.0",
+    "pydantic>=2.10.0",
+    "httpx>=0.27.0",
+    "google-genai>=1.0.0",
+    "groq>=0.15.0",
     "aiohttp",
     "python-dotenv",
 ]
@@ -33,6 +39,23 @@ where = ["src"]
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "smoke: critical startup and endpoint health checks",
+    "sanity: quick post-change verification checks",
+    "regression: ensures existing functionality keeps working",
+    "unit: isolated module logic tests",
+    "whitebox: internal branch and routing tests",
+    "integration: cross-module API and SQLite persistence tests",
+    "api: HTTP contract and status code tests",
+    "system: full backend flow tests",
+    "e2e: end-to-end citizen report lifecycle tests",
+    "uat: multilingual real-world disaster report acceptance scenarios",
+    "security: prompt injection, auth, secret hygiene, and PII masking tests",
+    "compatibility: unicode scripts, emojis, CRLF, and payload encoding checks",
+    "performance: SLA timeout and extraction latency budget tests",
+    "load: concurrent bulk ingestion throughput tests",
+    "stress: high-concurrency and double-failure resilience tests",
+]
 
 [tool.ruff]
 line-length = 88

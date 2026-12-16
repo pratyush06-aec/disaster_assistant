@@ -1,0 +1,229 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Cookie, KeyRound, Loader2, ShieldOff, UserCheck } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { setEphemeralSessionId } from '@/lib/client-auth';
+import { type UiLanguage, useI18n } from '@/lib/i18n';
+import { cn } from '@/lib/shadcn/utils';
+import type { PublicSession } from '@/types/incident';
+
+interface LoginGateProps {
+  role?: 'user' | 'admin' | 'auto';
+  onAuthenticated: (session: PublicSession) => void;
+}
+
+const LANG_OPTIONS: Array<{ value: UiLanguage; label: string }> = [
+  { value: 'en', label: 'English' },
+  { value: 'hi', label: 'हिन्दी' },
+  { value: 'bn', label: 'বাংলা' },
+];
+
+export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
+  const { lang, setLang, t } = useI18n();
+  const [identifier, setIdentifier] = useState('');
+  const [passcode, setPasscode] = useState('');
+  const [acceptCookie, setAcceptCookie] = useState(true);
+  const [cookiePopupOpen, setCookiePopupOpen] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (!identifier.trim()) {
+      setError('Identifier is required.');
+      return;
+    }
+    if (!passcode.trim()) {
+      setError('Passcode is required.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role,
+          identifier: identifier.trim(),
+          display_name: identifier.trim(),
+          passcode,
+          accept_cookie: acceptCookie,
+        }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setError(body.error || 'Authentication failed. Check credentials.');
+        return;
+      }
+      const data = await res.json();
+      setEphemeralSessionId(
+        data.cookie_accepted === false && data.ephemeral_session_id
+          ? String(data.ephemeral_session_id)
+          : null
+      );
+      toast.success(
+        data.cookie_accepted === false ? 'Signed in (tab-only, no cookie stored)' : 'Signed in'
+      );
+      onAuthenticated(data.session);
+    } catch {
+      setError('Unable to reach authentication service.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <>
+      {/* Existing Cloned Three.js Disaster Earth Background */}
+      <iframe
+        src="/disaster.html"
+        title="Disaster Globe Background"
+        className="pointer-events-auto fixed inset-0 z-0 h-full w-full border-0 opacity-90"
+      />
+
+      {/* Auth Card centered cleanly over the interactive background globe */}
+      <div className="pointer-events-none relative z-10 mx-auto flex w-full max-w-md flex-1 items-center justify-center pb-24">
+        <div className="bg-card/90 border-border pointer-events-auto w-full rounded-2xl border p-6 shadow-2xl backdrop-blur-md">
+          <div className="mb-5 flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/15 text-red-400">
+              <UserCheck className="size-5" strokeWidth={1.75} />
+            </div>
+            <h1 className="text-lg font-semibold text-balance">{t.signInBtn}</h1>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Language choice inside auth */}
+            <div>
+              <span className="mb-1.5 block text-xs font-medium tracking-wide uppercase">
+                {t.languageLabel}
+              </span>
+              <div role="group" aria-label={t.languageLabel} className="grid grid-cols-3 gap-2">
+                {LANG_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={lang === opt.value}
+                    onClick={() => setLang(opt.value)}
+                    className={cn(
+                      'min-h-10 rounded-lg border px-2 text-xs font-medium transition-colors',
+                      lang === opt.value
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-background/80 text-muted-foreground hover:text-foreground'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`login-id-${role}`}
+                className="mb-1.5 block text-xs font-medium tracking-wide uppercase"
+              >
+                {t.identifierLabel}
+              </label>
+              <input
+                id={`login-id-${role}`}
+                type="text"
+                required
+                value={identifier}
+                onChange={(e) => setIdentifier(e.target.value)}
+                placeholder="e.g. Asha Devi / user-id"
+                className="border-input bg-background/85 focus-visible:ring-ring min-h-11 w-full rounded-lg border px-3 text-sm outline-none focus-visible:ring-2"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`login-pass-${role}`}
+                className="mb-1.5 block text-xs font-medium tracking-wide uppercase"
+              >
+                {t.userPasscodeLabel}
+              </label>
+              <input
+                id={`login-pass-${role}`}
+                type="password"
+                required
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                placeholder={t.userPasscodePlaceholder}
+                className="border-input bg-background/85 focus-visible:ring-ring min-h-11 w-full rounded-lg border px-3 text-sm outline-none focus-visible:ring-2"
+              />
+            </div>
+
+            {error && (
+              <p role="alert" className="text-sm font-medium text-red-400">
+                {error}
+              </p>
+            )}
+
+            <Button
+              type="submit"
+              disabled={submitting}
+              className="min-h-11 w-full gap-2 transition-transform active:scale-[0.96]"
+            >
+              {submitting ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <KeyRound className="size-4 shrink-0" strokeWidth={1.75} />
+              )}
+              {t.signInBtn}
+            </Button>
+          </form>
+        </div>
+      </div>
+
+      {/* Footer Cookie Consent Popup — completely disappears once accepted or rejected */}
+      {cookiePopupOpen && (
+        <aside
+          role="region"
+          aria-label={t.cookiePreferenceTitle}
+          className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-3xl pb-[env(safe-area-inset-bottom)]"
+        >
+          <div className="border-border bg-card/95 flex flex-col justify-between gap-3 rounded-2xl border p-4 shadow-xl backdrop-blur-md sm:flex-row sm:items-center">
+            <div className="flex items-start gap-2.5">
+              <Cookie className="text-primary mt-0.5 size-5 shrink-0" strokeWidth={1.75} />
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold">{t.cookiePreferenceTitle}</p>
+                <p className="text-muted-foreground text-xs leading-snug text-pretty">
+                  {t.cookieBannerMsg}
+                </p>
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={acceptCookie}
+                onClick={() => {
+                  setAcceptCookie(true);
+                  setCookiePopupOpen(false);
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-3 text-xs font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25"
+              >
+                <Cookie className="size-3.5 shrink-0" />
+                {t.acceptCookieLabel}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!acceptCookie}
+                onClick={() => {
+                  setAcceptCookie(false);
+                  setCookiePopupOpen(false);
+                }}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-amber-500/50 bg-amber-500/15 px-3 text-xs font-medium text-amber-300 transition-colors hover:bg-amber-500/25"
+              >
+                <ShieldOff className="size-3.5 shrink-0" />
+                {t.rejectCookieLabel}
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
+    </>
+  );
+}

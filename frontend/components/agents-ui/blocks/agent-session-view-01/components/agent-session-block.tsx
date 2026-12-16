@@ -144,7 +144,7 @@ export interface AgentSessionView_01Props {
   isPreConnectBufferEnabled?: boolean;
 
   /** Selects the visualizer style rendered in the main tile area. */
-  audioVisualizerType?: 'bar' | 'wave' | 'grid' | 'radial' | 'aura';
+  audioVisualizerType?: 'bar' | 'wave' | 'grid' | 'radial' | 'aura' | 'sphere';
   /** Primary hex color used by supported audio visualizer variants. */
   audioVisualizerColor?: `#${string}`;
   /** Hue shift intensity used by certain visualizers. */

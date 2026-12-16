@@ -162,7 +162,7 @@ export function AgentAudioVisualizerBar({
 
   const { localParticipant } = useLocalParticipant();
   const localMicTrack = localParticipant?.getTrackPublication(Track.Source.Microphone)?.track;
-  const localVolumeBands = useMultibandTrackVolume(localMicTrack, {
+  const localVolumeBands = useMultibandTrackVolume(localMicTrack as LocalAudioTrack | undefined, {
     bands: _barCount,
     loPass: 100,
     hiPass: 200,

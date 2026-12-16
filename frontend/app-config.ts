@@ -43,15 +43,15 @@ export const APP_CONFIG_DEFAULTS: AppConfig = {
   isPreConnectBufferEnabled: true,
 
   logo: '/murf-logo.svg',
-  accent: '#ef4444',
+  accent: '#bc0b0b',
   logoDark: '/murf-logo-dark.svg',
-  accentDark: '#ef4444',
+  accentDark: '#ff4d4d',
   startButtonText: 'Connect to Pooja (Emergency)',
 
   // optional: audio visualization configuration
   audioVisualizerType: 'wave',
-  audioVisualizerColor: '#ef4444',
-  audioVisualizerColorDark: '#ef4444',
+  audioVisualizerColor: '#ff4d4d',
+  audioVisualizerColorDark: '#ff4d4d',
   audioVisualizerWaveLineWidth: 3,
   // audioVisualizerColorShift: 0.3,
   // audioVisualizerBarCount: 5,

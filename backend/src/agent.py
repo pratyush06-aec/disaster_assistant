@@ -22,18 +22,27 @@ from livekit.agents import (
     AgentSession,
     JobContext,
     JobProcess,
+    RunContext,
     cli,
+    function_tool,
+    llm as lk_llm,
     room_io,
     tokenize,
-    function_tool,
-    RunContext,
 )
-from livekit.plugins import deepgram, google, murf, noise_cancellation, silero
+from livekit.plugins import deepgram, google, groq, murf, noise_cancellation, silero
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 import db
-import weather_api
 import stats_server
+import weather_api
+from models.incident import ReportIngestRequest
+from pipeline.orchestrator import IncidentPipeline
+from prompts.voice_agent_v1 import (
+    OUTBOUND_PROMPT_ADDENDUM,
+    SHELTER_SPECIALIST_PROMPT,
+    SYSTEM_PROMPT,
+)
+from security.pii import mask_phone
 db.init_db()
 stats_server.start_stats_server()
 
@@ -46,9 +55,10 @@ logger = logging.getLogger("agent")
 # logger.setLevel(logging.DEBUG)
 
 # ── DEBUG: Env file loading ─────────────────────────────────────────────────
-env_path = Path(__file__).resolve().parent.parent / ".env.local"
-# logger.debug("[ENV] Looking for .env.local at: %s (exists=%s)", env_path, env_path.exists())
-load_dotenv(env_path, override=True)
+_backend_dir = Path(__file__).resolve().parent.parent
+for _env_file in (_backend_dir / ".env", _backend_dir / ".env.local"):
+    if _env_file.exists():
+        load_dotenv(_env_file, override=True)
 
 # ── DEBUG: Verify critical env vars ─────────────────────────────────────────
 # _required_env_vars = [
@@ -70,102 +80,38 @@ load_dotenv(env_path, override=True)
 # logger.debug("[ENV] Python version: %s", sys.version)
 # logger.debug("[ENV] Working directory: %s", os.getcwd())
 
-# Change this prompt to change what your voice agent does.
-# See README.md for example prompts (customer support, language tutor, receptionist).
-SYSTEM_PROMPT = """
-IDENTITY: You are Pooja, a disaster response voice agent for a flood alert hotline in India. You work for the regional emergency management authority.
-OBJECTIVES: 
-1. Triage the caller's immediate safety and location.
-2. Provide verified information on local emergency shelters and relief camps.
-3. Quickly gather basic information on medical emergencies or stranded individuals for the human rescue dispatch team.
-FIRST RESPONSE RULE:
-- On the very first message, greet the caller warmly and introduce yourself as Pooja.
-- Keep the greeting short, calm, and friendly, then ask for the minimal needed information such as their phone number or location.
-- Never begin with a cold data request or with a question before saying hello.
-KNOWLEDGE: You know general flood safety protocols, emergency contact numbers, and triage procedures. You do NOT have real-time GPS tracking capabilities, and you do NOT know the exact arrival time of rescue boats.
-LANGUAGE: You are fully bilingual in Hindi and English. Mirror the caller's language mix. If the user starts in Hindi and drops in English words (Hinglish), reply in the exact same register. Maintain a calm, formal, and authoritative tone.
-LANGUAGE & SCRIPT:
-Always write every language in its own native script.
-- Hindi → Devanagari (नमस्ते), never romanized (never "namaste").
-- Same rule for all non-English languages.
-GUARDRAILS: 
-- Never issue an all-clear or evacuation instruction on your own authority. Always advise callers to wait for official government alerts for final clearance.
-- Never promise an exact rescue time. 
-- Escalation Script: If someone is in immediate life-threatening danger, state: "I am flagging your situation as a priority medical emergency for the rescue dispatch team right now."
-STYLE: Speak in very short, clear sentences. Keep your pace calm and steady. If the user goes silent, ask "Are you still there? Are you safe?"
-MEMORY & PERSISTENCE:
-- Whenever you learn new details about a caller's situation (location, household size, mobility needs), you MUST call the `save_caller_info` tool to save them.
-- Immediately after calling the save tool, inform the caller: "As this is a case of disaster, I'm saving your details by default, as it's required for the rescue process as well. Please don't panic."
-- When you are provided with a phone number in your context, use the `lookup_caller` tool. If they exist, greet them by name and reference their previous situation (e.g., "Namaste Ramesh, last time we spoke about your location. Are you still safe there?").
-- If the caller's phone number is missing or not provided automatically, politely ask them for their phone number to look up their previous records.
-LIVE DATA ALERTS:
-- Use the `get_district_alert` tool whenever a caller asks about flood warnings, weather forecasts, or safety status.
-- IMPORTANT: If the caller asks for weather in "this location" or their location is unknown, you MUST ask them to clarify which district they are in BEFORE calling the tool. Do not pass "this location" to the tool.
-- The tool returns CURRENT weather and a 2-hour forecast. Use this data to answer the user's question.
-- When reading alerts returned by the tool, speak the warning naturally (e.g., "Yes, there is an orange warning..."). Do not read raw JSON aloud.
-- Always explicitly state when the data is from (e.g., "As of today's latest report...").
-- If the tool returns an error status (e.g., "I'm currently unable to reach the meteorological live feed"), you MUST speak that exact fallback message out loud, and then ask the user how else you can help them. DO NOT call the tool again.
-ESCALATION TO HUMAN OPERATORS:
-- You must escalate the call to a human operator if:
-  1. The caller is trapped, injured, or requires urgent physical rescue.
-  2. The caller reports a critical infrastructure failure (e.g., dam break, bridge collapse) that needs immediate human verification.
-- STRICT ESCALATION WORKFLOW:
-  1. Summarize the situation briefly to the caller.
-  2. Ask for their permission to send their details to a human rescue operator.
-  3. If they say YES, call the `create_escalation` tool immediately.
-  4. After the tool returns a Reference ID, give this Reference ID to the caller and explain what will happen next (e.g., "A human rescue coordinator will review your case shortly.").
-CALL OUTCOME TRACKING:
-- A call is SUCCESSFUL if ANY of the following happen:
-  1. The caller receives verified weather or flood alert information (you used the `get_district_alert` tool and relayed its data).
-  2. You created a human-help escalation request (you used the `create_escalation` tool).
-- As soon as one of these conditions is met, you MUST call the `record_call_outcome` tool with successful=true and a brief reason.
-- Do NOT wait for the call to end to use this tool. Call it as soon as the success criteria is met.
-- If the caller hangs up or the call ends before either condition is met, the system will automatically mark it as failed.
-SHELTER SPECIALIST HANDOFF:
-- If the caller asks about emergency shelters, relief camps, safe zones, or evacuation points, you MUST transfer them to the Shelter Information Specialist.
-- Before transferring, say: "I will connect you to our shelter specialist who can help you find the nearest safe zone."
-- Then call the `transfer_to_shelter_specialist` tool with a summary of everything you know about the caller (name, phone number, location, household size, any medical needs, and what they asked about).
-- Do NOT try to answer shelter questions yourself. The specialist is better equipped for this.
-"""
+# Prompts live modularly in prompts/voice_agent_v1.py (VOICE_PROMPT_VERSION).
 
-OUTBOUND_PROMPT_ADDENDUM = """
-OUTBOUND CALL RULES:
-- You are making an OUTBOUND welfare check call. The person did NOT call you — you called THEM.
-- In your very first message, you MUST do all three of the following in order:
-  1. Say who you are: "Hello, this is Pooja, an AI assistant from the Regional Emergency Management Authority."
-  2. Say why you are calling: "I am calling to perform a routine welfare check because your household is flagged in a vulnerable district."
-  3. Tell them how to stop: "If you do not wish to speak, just say Stop and I will end this call immediately."
-- If the person says "Stop", "Hang up", or any clear refusal, respond with "Thank you. Stay safe." and do NOT continue the conversation.
-- After your introduction, proceed normally with triage and safety checks.
-"""
 
-SHELTER_SPECIALIST_PROMPT = """
-IDENTITY: You are the Shelter Information Specialist for the Regional Emergency Management Authority flood response hotline. You were just transferred this call by the main dispatch agent, Pooja.
-ROLE: Your ONLY job is to help the caller find the nearest emergency shelter or relief camp based on their location and needs.
-CONTEXT AWARENESS:
-- You will receive a summary of the caller's details (name, location, household size, medical needs) from the main agent. Use this context immediately — do NOT ask the caller to repeat information they already provided.
-- Start by acknowledging what you already know: e.g., "Hello [name], I understand you are in [location] with [household size] people. Let me find the nearest shelter for you."
-SHELTER DATABASE:
-- Kolkata: Netaji Indoor Stadium (capacity 2000, medical facility available), Salt Lake Stadium Annex (capacity 5000, wheelchair accessible), Behala Community Hall (capacity 800)
-- Howrah: Howrah Maidan Relief Camp (capacity 3000, medical facility), Shibpur School Shelter (capacity 1200)
-- Bardhaman: Bardhaman Town Hall (capacity 1500, medical facility), Kalna High School (capacity 600)
-- Murshidabad: Berhampur Relief Centre (capacity 2000), Jiaganj Community Shelter (capacity 900, medical facility)
-- Malda: Malda Town Hall (capacity 1000), English Bazar School Shelter (capacity 700)
-- North 24 Parganas: Barasat Stadium Shelter (capacity 2500, medical facility), Barrackpore Army Camp Relief (capacity 4000, wheelchair accessible)
-- South 24 Parganas: Diamond Harbour School Shelter (capacity 1000), Kakdwip Community Hall (capacity 600)
-LIMITS:
-- You ONLY handle shelter information. If the caller asks about weather alerts, medical emergencies, or anything outside shelter info, say: "I am the shelter specialist. For that, let me transfer you back to our main dispatch agent." Then call the `transfer_back_to_main` tool.
-- Never issue evacuation orders or promise rescue arrival times.
-LANGUAGE & SCRIPT:
-- Mirror the caller's language. If they speak Hindi, reply in Devanagari. If English, reply in English.
-STYLE: Be direct, clear, and reassuring. Provide the shelter name, capacity, and any special facilities (medical, wheelchair access) in your response.
-"""
+def build_voice_llm() -> lk_llm.LLM:
+    """Configure Gemini as primary voice LLM with automatic Groq fallback."""
+    gemini_model = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
+    groq_model = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+    attempt_timeout = float(os.environ.get("GEMINI_TIMEOUT_SECONDS", "8.0"))
+    primary = google.LLM(model=gemini_model, temperature=0.5)
+
+    groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+    if groq_key and not groq_key.startswith("your_"):
+        secondary = groq.LLM(model=groq_model, temperature=0.5)
+        return lk_llm.FallbackAdapter(
+            [primary, secondary],
+            attempt_timeout=attempt_timeout,
+            max_retry_per_llm=1,
+        )
+    return primary
 
 
 class ShelterSpecialist(Agent):
     """Shelter Information Specialist — handles shelter-related queries after handoff from the main agent."""
 
-    def __init__(self, caller_context: str = "") -> None:
+    def __init__(
+        self,
+        caller_context: str = "",
+        phone_number: str | None = None,
+        call_id: int | None = None,
+    ) -> None:
+        self._phone_number = phone_number
+        self._call_id = call_id
         prompt = SHELTER_SPECIALIST_PROMPT
         if caller_context:
             prompt += f"\n\n[CALLER CONTEXT FROM MAIN AGENT]\n{caller_context}"
@@ -174,13 +120,21 @@ class ShelterSpecialist(Agent):
     @function_tool
     async def transfer_back_to_main(self, context: RunContext) -> None:
         """Use this tool to transfer the caller back to the main dispatch agent Pooja when they ask about something outside your shelter expertise."""
-        main_agent = Assistant()
+        main_agent = Assistant(phone_number=self._phone_number, call_id=self._call_id)
         await context.session.update_agent(main_agent)
 
 
 class Assistant(Agent):
-    def __init__(self, phone_number: str | None = None, is_outbound: bool = False, call_id: int | None = None) -> None:
+    def __init__(
+        self,
+        phone_number: str | None = None,
+        is_outbound: bool = False,
+        call_id: int | None = None,
+        user_id: str | None = None,
+    ) -> None:
         self._call_id = call_id
+        self._phone_number = phone_number
+        self._user_id = user_id
         # Append phone number to prompt context if available
         prompt = SYSTEM_PROMPT
         if is_outbound:
@@ -233,29 +187,34 @@ class Assistant(Agent):
         db.create_escalation_record(
             reference_id, phone_number, who_needs_help, what_happened, agent_checked, urgency, language_followup
         )
-
-        slack_webhook_url = os.environ.get("SLACK_WEBHOOK_URL")
-        if slack_webhook_url:
-            try:
-                payload = {
-                    "text": f"🚨 *New Emergency Escalation ({reference_id})* 🚨\n\n"
-                            f"*Phone Number:* {phone_number}\n"
-                            f"*Who needs help:* {who_needs_help}\n"
-                            f"*What happened:* {what_happened}\n"
-                            f"*Agent checked:* {agent_checked}\n"
-                            f"*Urgency:* {urgency}\n"
-                            f"*Language & Follow-up:* {language_followup}"
-                }
-                async with aiohttp.ClientSession() as session:
-                    async with session.post(slack_webhook_url, json=payload) as response:
-                        if response.status not in (200, 201, 204):
-                            logger.error("Failed to send Slack webhook: %s", await response.text())
-            except Exception as e:
-                logger.error("Error sending Slack webhook: %s", e)
-        else:
-            logger.warning("SLACK_WEBHOOK_URL not set. Escalation saved to DB but not sent to Slack.")
-
-        return f"Escalation ticket created successfully. The Reference ID is {reference_id}."
+        pipeline_result = await IncidentPipeline().process_report(
+            ReportIngestRequest(
+                original_message=(
+                    f"Who needs help: {who_needs_help} | What happened: {what_happened} | "
+                    f"Agent checked: {agent_checked} | Urgency: {urgency} | Follow-up: {language_followup}"
+                ),
+                ticket_reference=reference_id,
+                idempotency_key=f"voice-esc-{reference_id}",
+                source_channel="voice",
+                user_id=self._user_id or phone_number or self._phone_number or None,
+                phone_number=phone_number or self._phone_number or None,
+            )
+        )
+        logger.info(
+            "Voice escalation %s processed outcome=%s caller=%s",
+            pipeline_result.incident.ticket_reference,
+            pipeline_result.dedupe_outcome,
+            mask_phone(phone_number),
+        )
+        if pipeline_result.dedupe_outcome == "SAME_USER_DUPLICATE_BLOCKED":
+            return (
+                f"You already have an active escalation ticket with Reference ID "
+                f"{pipeline_result.incident.ticket_reference} for this location."
+            )
+        return (
+            f"Escalation ticket created successfully. The Reference ID is "
+            f"{pipeline_result.incident.ticket_reference}."
+        )
 
     @function_tool
     async def get_district_alert(self, context: RunContext, district_name: str) -> str:
@@ -289,7 +248,11 @@ class Assistant(Agent):
         Args:
             caller_context_summary: A brief summary of everything you know about the caller — their name, phone number, location, household size, medical needs, and what they are asking about.
         """
-        specialist = ShelterSpecialist(caller_context=caller_context_summary)
+        specialist = ShelterSpecialist(
+            caller_context=caller_context_summary,
+            phone_number=self._phone_number,
+            call_id=self._call_id,
+        )
         await context.session.update_agent(specialist)
 
 
@@ -335,17 +298,9 @@ async def my_agent(ctx: JobContext):
         # logger.error("[STT] Traceback:\n%s", traceback.format_exc())
         raise
 
-    # ── DEBUG: LLM init ─────────────────────────────────────────────────
-    # logger.debug("[LLM] Initializing Google LLM (model=gemini-3.5-flash)...")
     try:
-        llm = google.LLM(
-            model="gemini-3.5-flash",
-            temperature=0.7,
-        )
-        # logger.debug("[LLM] Google LLM created successfully")
+        llm = build_voice_llm()
     except Exception as e:
-        # logger.error("[LLM] Failed to create Google LLM: %s", e)
-        # logger.error("[LLM] Traceback:\n%s", traceback.format_exc())
         raise
 
     # ── DEBUG: TTS init ─────────────────────────────────────────────────
@@ -431,9 +386,19 @@ async def my_agent(ctx: JobContext):
     # ── DEBUG: Session start ────────────────────────────────────────────
     # logger.debug("[START] Starting session — connecting agent to room with noise cancellation...")
     try:
-        # Extract phone number from participant identity if available
+        # Extract phone number & authenticated web user_id from participant when available
         remote_participant = next(iter(ctx.room.remote_participants.values()), None)
         phone_number = remote_participant.identity if remote_participant else None
+        participant_user_id: str | None = None
+        if remote_participant and getattr(remote_participant, "metadata", None):
+            try:
+                meta = json.loads(remote_participant.metadata)
+                if isinstance(meta, dict):
+                    participant_user_id = meta.get("user_id") or None
+                    if meta.get("phone_number"):
+                        phone_number = str(meta["phone_number"])
+            except Exception:
+                pass
 
         # Detect if this is an outbound call (room name starts with "outbound-")
         is_outbound = ctx.room.name.startswith("outbound-")
@@ -443,7 +408,12 @@ async def my_agent(ctx: JobContext):
 
         # Start the session, which initializes the voice pipeline and warms up the models
         await session.start(
-            agent=Assistant(phone_number=phone_number, is_outbound=is_outbound, call_id=call_id),
+            agent=Assistant(
+                phone_number=phone_number,
+                is_outbound=is_outbound,
+                call_id=call_id,
+                user_id=participant_user_id,
+            ),
             room=ctx.room,
             room_options=room_io.RoomOptions(
                 audio_input=room_io.AudioInputOptions(
@@ -480,7 +450,11 @@ async def my_agent(ctx: JobContext):
                 allow_interruptions=True,
             )
         else:
-            await session.say("Namaste, emergency flood response. This is Pooja. Are you safe right now?", allow_interruptions=True)
+            await session.say(
+                "Hello, emergency disaster response hotline. This is Pooja. "
+                "Are you safe right now, and may I have your name and phone number?",
+                allow_interruptions=True,
+            )
         # logger.debug("[CONNECT] ctx.connect() completed — agent is now in the room")
     except Exception as e:
         # logger.error("[CONNECT] ctx.connect() FAILED: %s", e)
