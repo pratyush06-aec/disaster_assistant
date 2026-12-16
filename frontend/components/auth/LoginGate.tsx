@@ -399,14 +399,9 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
           className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-3xl pb-[env(safe-area-inset-bottom)]"
         >
           <div className="border-border bg-card/95 flex flex-col justify-between gap-3 rounded-2xl border p-4 shadow-xl backdrop-blur-md sm:flex-row sm:items-center">
-            <div className="flex items-start gap-2.5">
-              <Cookie className="text-primary mt-0.5 size-5 shrink-0" strokeWidth={1.75} />
-              <div className="space-y-0.5">
-                <p className="text-xs font-semibold">{t.cookiePreferenceTitle}</p>
-                <p className="text-muted-foreground text-xs leading-snug text-pretty">
-                  {t.cookieBannerMsg}
-                </p>
-              </div>
+            <div className="flex items-center gap-2.5">
+              <Cookie className="text-primary size-5 shrink-0" strokeWidth={1.75} />
+              <p className="text-xs font-semibold">{t.cookiePreferenceTitle}</p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center gap-2">
               <button
