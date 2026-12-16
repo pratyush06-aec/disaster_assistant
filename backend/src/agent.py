@@ -256,7 +256,9 @@ class Assistant(Agent):
         await context.session.update_agent(specialist)
 
 
-server = AgentServer()
+server = AgentServer(
+    num_idle_processes=int(os.environ.get("LIVEKIT_NUM_IDLE_PROCESSES", "0"))
+)
 # logger.debug("[SERVER] AgentServer created")
 
 
@@ -320,13 +322,20 @@ async def my_agent(ctx: JobContext):
 
     # ── DEBUG: Turn detector init ───────────────────────────────────────
     # logger.debug("[TURN] Initializing MultilingualModel turn detector...")
-    try:
-        turn_detection = MultilingualModel()
-        # logger.debug("[TURN] Turn detector created successfully")
-    except Exception as e:
-        # logger.error("[TURN] Failed to create turn detector: %s", e)
-        # logger.error("[TURN] Traceback:\n%s", traceback.format_exc())
-        raise
+    use_turn_detector = (
+        os.environ.get(
+            "ENABLE_TURN_DETECTOR",
+            "false" if os.environ.get("RENDER") else "true",
+        ).lower()
+        == "true"
+    )
+    if use_turn_detector:
+        try:
+            turn_detection = MultilingualModel()
+        except Exception:
+            raise
+    else:
+        turn_detection = "vad"
 
     # ── DEBUG: VAD retrieval ────────────────────────────────────────────
     # logger.debug("[VAD] Retrieving prewarmed VAD from proc.userdata...")

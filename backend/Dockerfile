@@ -69,12 +69,14 @@ RUN adduser \
 # Copy the application and virtual environment with correct ownership in a single layer
 # This avoids expensive recursive chown and excludes build tools from the final image
 COPY --from=build --chown=appuser:appuser /app /app
+RUN mkdir -p /app/data && chown appuser:appuser /app/data
 
 # Switch to the non-privileged user for all subsequent operations
 # This improves security by not running as root
 USER appuser
 
 ENV UV_CACHE_DIR=/tmp/uv-cache
+ENV DB_PATH=/app/data/caller_data.db
 
 # Run the AgentServer directly from the built virtual environment (avoids uv cache writes in /app)
 CMD ["/app/.venv/bin/python", "src/agent.py", "start"]
