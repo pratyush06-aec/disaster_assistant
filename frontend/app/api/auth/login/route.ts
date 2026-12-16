@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { applySessionCookie, clearSessionCookie, getBackendApiUrl } from '@/lib/server-session';
+import {
+  applySessionCookie,
+  applySignedSessionToken,
+  clearSessionCookie,
+  getBackendApiUrl,
+  verifyAccountBackupCookie,
+} from '@/lib/server-session';
 
 export async function POST(req: NextRequest) {
   try {
@@ -8,12 +14,39 @@ export async function POST(req: NextRequest) {
     const { accept_cookie: _ignored, ...credentials } = rawBody ?? {};
     void _ignored;
 
-    const backendRes = await fetch(`${getBackendApiUrl()}/api/auth/login`, {
+    let backendRes = await fetch(`${getBackendApiUrl()}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(credentials),
       cache: 'no-store',
     });
+
+    // If backend SQLite restarted and lost the account, transparently restore from signed cookie
+    if (
+      !backendRes.ok &&
+      backendRes.headers.get('x-auth-code') === 'USER_NOT_FOUND' &&
+      typeof credentials.identifier === 'string' &&
+      typeof credentials.passcode === 'string'
+    ) {
+      const backup = await verifyAccountBackupCookie(
+        req,
+        credentials.identifier,
+        credentials.passcode
+      );
+      if (backup) {
+        backendRes = await fetch(`${getBackendApiUrl()}/api/auth/signup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identifier: credentials.identifier,
+            display_name: backup.display_name || credentials.display_name || credentials.identifier,
+            phone_number: backup.phone_number ?? null,
+            passcode: credentials.passcode,
+          }),
+          cache: 'no-store',
+        });
+      }
+    }
 
     if (!backendRes.ok) {
       const text = await backendRes.text();
@@ -39,12 +72,11 @@ export async function POST(req: NextRequest) {
         { session: publicSession, cookie_accepted: true },
         { status: 200 }
       );
-      // Client holds only the opaque session-id in an HttpOnly 8-hour cookie.
       applySessionCookie(res, sessionId, req);
+      await applySignedSessionToken(res, publicSession, req);
       return res;
     }
 
-    // Cookie rejected: never persist any browser cookie; clear any prior one and use tab-only memory.
     const res = NextResponse.json(
       { session: publicSession, ephemeral_session_id: sessionId, cookie_accepted: false },
       { status: 200 }

@@ -1,5 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { applySessionCookie, clearSessionCookie, getBackendApiUrl } from '@/lib/server-session';
+import {
+  applyAccountBackupCookie,
+  applySessionCookie,
+  applySignedSessionToken,
+  clearSessionCookie,
+  getBackendApiUrl,
+} from '@/lib/server-session';
 
 export async function POST(req: NextRequest) {
   try {
@@ -36,6 +42,19 @@ export async function POST(req: NextRequest) {
         { status: 201 }
       );
       applySessionCookie(res, sessionId, req);
+      await applySignedSessionToken(res, publicSession, req);
+      if (typeof payload.identifier === 'string' && typeof payload.passcode === 'string') {
+        await applyAccountBackupCookie(
+          res,
+          {
+            username: payload.identifier,
+            display_name: payload.display_name,
+            phone_number: payload.phone_number,
+            passcode: payload.passcode,
+          },
+          req
+        );
+      }
       return res;
     }
 

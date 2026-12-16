@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth, currentUser } from '@clerk/nextjs/server';
-import { applySessionCookie, clearSessionCookie, getBackendApiUrl } from '@/lib/server-session';
+import {
+  applySessionCookie,
+  applySignedSessionToken,
+  clearSessionCookie,
+  getBackendApiUrl,
+} from '@/lib/server-session';
 
 export async function POST(req: NextRequest) {
   try {
@@ -47,6 +52,7 @@ export async function POST(req: NextRequest) {
         { status: 200 }
       );
       applySessionCookie(res, sessionId, req);
+      await applySignedSessionToken(res, publicSession, req);
       return res;
     }
 
