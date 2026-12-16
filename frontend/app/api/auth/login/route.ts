@@ -24,8 +24,9 @@ export async function POST(req: NextRequest) {
       } catch {
         // keep raw text
       }
+      const authCode = backendRes.headers.get('x-auth-code') || undefined;
       return NextResponse.json(
-        { error: errorMsg },
+        { error: errorMsg, code: authCode },
         { status: backendRes.status === 404 ? 502 : backendRes.status }
       );
     }

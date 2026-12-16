@@ -72,6 +72,13 @@ export function LoginGate({ role = 'auto', onAuthenticated }: LoginGateProps) {
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
+        if (body.code === 'USER_NOT_FOUND' && authMode === 'signin' && role !== 'admin') {
+          setAuthMode('signup');
+          setError(
+            `No account found for "${identifier.trim()}". Complete sign up below to create your account.`
+          );
+          return;
+        }
         setError(body.error || 'Authentication failed. Check credentials.');
         return;
       }

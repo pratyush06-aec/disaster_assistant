@@ -156,6 +156,20 @@ def auth_signup(payload: SignupRequest) -> SessionInfo:
 def auth_login(payload: LoginRequest) -> SessionInfo:
     session = sessions.authenticate_and_create_session(payload)
     if not session:
+        admin_username = os.environ.get("ADMIN_USERNAME", "operator")
+        user_pass_env = os.environ.get("USER_PASSCODE", "").strip()
+        ident = payload.identifier.strip()
+        if (
+            ident
+            and ident.lower() != admin_username.lower()
+            and not user_pass_env
+            and db.get_user_by_username(ident) is None
+        ):
+            raise HTTPException(
+                status_code=401,
+                detail="Account not found. Please sign up to create your account.",
+                headers={"X-Auth-Code": "USER_NOT_FOUND"},
+            )
         raise HTTPException(status_code=401, detail="Invalid credentials")
     return session
 
