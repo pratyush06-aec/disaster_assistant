@@ -29,8 +29,8 @@ from livekit.agents import (
     room_io,
     tokenize,
 )
+import sys
 from livekit.plugins import deepgram, google, groq, murf, noise_cancellation, silero
-from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 import db
 import stats_server
@@ -44,7 +44,6 @@ from prompts.voice_agent_v1 import (
 )
 from security.pii import mask_phone
 db.init_db()
-stats_server.start_stats_server()
 
 # ── DEBUG: Configure logging ────────────────────────────────────────────────
 logging.basicConfig(
@@ -330,10 +329,9 @@ async def my_agent(ctx: JobContext):
         == "true"
     )
     if use_turn_detector:
-        try:
-            turn_detection = MultilingualModel()
-        except Exception:
-            raise
+        from livekit.plugins.turn_detector.multilingual import MultilingualModel
+
+        turn_detection = MultilingualModel()
     else:
         turn_detection = "vad"
 
@@ -475,5 +473,7 @@ async def my_agent(ctx: JobContext):
 
 
 if __name__ == "__main__":
-    # logger.debug("[MAIN] Starting agent CLI...")
+    # Start the Control Room HTTP server only in the main process (not in worker/inference subprocesses)
+    if len(sys.argv) < 2 or sys.argv[1] != "download-files":
+        stats_server.start_stats_server()
     cli.run_app(server)
